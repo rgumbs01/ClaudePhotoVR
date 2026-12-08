@@ -1,200 +1,217 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Textured VR Room with Window & Gamepad</title>
-    <script src="https://aframe.io/releases/1.6.0/aframe.min.js"></script>
-    <style>
-      html, body {
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-      }
+<html lang="en"><head><meta charset="utf-8">
+<title>Living Room VR</title>
+<meta name="claude:search" content="A walkable 3D virtual-reality living room built with A-Frame: cream walls, light carpet, two beige sofas with orange cushions, oak TV unit, bay window with blinds and a crystal chandelier. Move with on-screen virtual gamepad sticks, WASD, a real gamepad, or enter VR on a headset. Procedural textures and bump maps give fabric, carpet and wood depth.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe.min.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#15110e;overflow:hidden;font-family:system-ui,sans-serif}
+.pad{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.35);touch-action:none;z-index:9;user-select:none}
+#padL{left:calc(22px + env(safe-area-inset-left,0px))}
+#padR{right:calc(22px + env(safe-area-inset-right,0px))}
+.pad i{position:absolute;left:39px;top:39px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.55);pointer-events:none}
+.pad b{position:absolute;left:0;right:0;top:-22px;text-align:center;font:600 11px system-ui;color:#fff;opacity:.7;letter-spacing:.08em}
+#hint{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:90%;padding:8px 14px;border-radius:20px;background:rgba(0,0,0,.55);color:#fff;font-size:13px;text-align:center;z-index:9;transition:opacity 1s;pointer-events:none}
+</style>
+<script>
+const T=AFRAME.THREE;
+const IN={sx:0,sy:0,lx:0,ly:0,vx:0,vy:0,wx:0,wy:0,k:{}};
+const cache={};
+function hx(c){const n=parseInt(c.slice(1).padEnd(6,c.length<5?c.slice(1):'0'),16);return[n>>16,(n>>8)&255,n&255]}
+function mk(type,color){
+  const key=type+color;if(cache[key])return cache[key];
+  const S=256,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');
+  if(type==='screen'){
+    const gr=g.createLinearGradient(0,0,S,S);gr.addColorStop(0,'#0a1830');gr.addColorStop(1,'#050b16');
+    g.fillStyle=gr;g.fillRect(0,0,S,S);
+    g.fillStyle='#2f5f9c';g.fillRect(14,24,128,150);g.fillStyle='#c8a07a';g.beginPath();g.arc(86,90,34,0,7);g.fill();
+    g.fillStyle='#1a2d4a';for(let i=0;i<7;i++)for(let j=0;j<2;j++){g.fillStyle=`hsl(${(i*47+j*80)%360},35%,${28+j*8}%)`;g.fillRect(8+i*35,196+j*28,31,24)}
+    g.fillStyle='#fff';g.fillRect(160,40,70,6);g.fillRect(160,56,50,4);
+    return cache[key]=c;
+  }
+  const [R,G,B]=hx(color),im=g.createImageData(S,S),d=im.data;
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+    let k=1;const n=Math.random()-.5;
+    if(type==='carpet')k=1+n*.22+(Math.random()<.04?-.12:0)+.04*Math.sin(x*.9)*Math.cos(y*.7);
+    else if(type==='velvet')k=1+n*.08+Math.sin(x*.2+y*.13)*.04;
+    else if(type==='wall')k=1+n*.03;
+    else if(type==='fabric')k=1+n*.1+(((x>>1)+(y>>1))&1?.06:-.06)+(y%6<1?-.08:0);
+    else if(type==='wood')k=1+n*.05+.1*Math.sin(x*.35+3*Math.sin(y*.03+x*.06))+(Math.random()<.01?-.2:0);
+    else if(type==='tile'){k=1+n*.03;if(x%128<2||y%128<2)k=.8}
+    else if(type==='slats'){const p=y%8;k=p<6?1-p*.035:.5}
+    const i=(y*S+x)*4;d[i]=Math.min(255,R*k);d[i+1]=Math.min(255,G*k);d[i+2]=Math.min(255,B*k);d[i+3]=255;
+  }
+  g.putImageData(im,0,0);return cache[key]=c;
+}
+AFRAME.registerComponent('ptex',{
+  schema:{type:{default:'wall'},color:{default:'#ffffff'},rx:{default:1},ry:{default:1},bump:{default:0}},
+  init(){
+    const d=this.data,el=this.el;
+    const apply=()=>{
+      const m=el.getObject3D('mesh');if(!m||!m.material)return false;
+      const t=new T.CanvasTexture(mk(d.type,d.color));t.colorSpace=T.SRGBColorSpace;
+      t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(d.rx,d.ry);t.anisotropy=8;
+      const mat=m.material;mat.map=t;mat.color.set('#ffffff');
+      if(d.bump){mat.bumpMap=t;mat.bumpScale=d.bump}
+      mat.needsUpdate=true;return true;
+    };
+    if(!apply())el.addEventListener('object3dset',e=>{if(e.detail.type==='mesh')apply()});
+  }
+});
+const BOX=[[-1.7,-.75,-2.8,-.6],[-.85,.85,-4.4,-3.45],[1.25,1.7,-3.05,-1.55],[1.28,1.7,-3.75,-3.25],[-1.7,-1.28,-3.65,-3.15],[-1.7,-1.2,-.1,.1],[1.2,1.7,-.1,.1],[-1.67,-1.57,.1,1]];
+function resolve(p){
+  const r=.22;
+  p.x=Math.max(-1.7+r,Math.min(1.7-r,p.x));
+  const zmin=Math.abs(p.x)<.6?-5.1+r:-4.4+r;
+  p.z=Math.max(zmin,Math.min(2.5-r,p.z));
+  for(const b of BOX){
+    if(p.x>b[0]-r&&p.x<b[1]+r&&p.z>b[2]-r&&p.z<b[3]+r){
+      const d=[p.x-(b[0]-r),(b[1]+r)-p.x,p.z-(b[2]-r),(b[3]+r)-p.z],i=d.indexOf(Math.min(...d));
+      if(i===0)p.x=b[0]-r;else if(i===1)p.x=b[1]+r;else if(i===2)p.z=b[2]-r;else p.z=b[3]+r;
+    }
+  }
+}
+AFRAME.registerComponent('loco',{
+  init(){
+    this.q=new T.Quaternion();this.d=new T.Vector3();this.cam=document.querySelector('#cam');
+    addEventListener('keydown',e=>IN.k[e.code]=1);addEventListener('keyup',e=>IN.k[e.code]=0);
+  },
+  tick(t,dt){
+    dt=Math.min(dt,60)/1000;const k=IN.k;
+    let mx=IN.sx+(k.KeyD?1:0)-(k.KeyA?1:0)+IN.vx,my=IN.sy+(k.KeyS?1:0)-(k.KeyW?1:0)+IN.vy;
+    let lx=IN.lx+(k.ArrowRight?1:0)-(k.ArrowLeft?1:0)+IN.wx,ly=IN.ly+(k.ArrowDown?1:0)-(k.ArrowUp?1:0)+IN.wy;
+    const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.axes&&g.axes.length>=2);
+    if(gp){const dz=v=>Math.abs(v)<.15?0:v;mx+=dz(gp.axes[0]);my+=dz(gp.axes[1]);if(gp.axes.length>=4){lx+=dz(gp.axes[2]);ly+=dz(gp.axes[3])}}
+    const m=Math.hypot(mx,my);if(m>1){mx/=m;my/=m}
+    this.cam.object3D.getWorldQuaternion(this.q);this.d.set(0,0,-1).applyQuaternion(this.q);this.d.y=0;
+    if(this.d.lengthSq()>1e-4){
+      this.d.normalize();const sp=1.5*dt,p=this.el.object3D.position,f=this.d;
+      p.x+=(f.x*-my-f.z*mx)*sp;p.z+=(f.z*-my+f.x*mx)*sp;resolve(p);
+    }
+    this.el.object3D.rotation.y-=Math.max(-1,Math.min(1,lx))*1.8*dt;
+    const lc=this.cam.components['look-controls'];
+    if(lc&&!this.el.sceneEl.is('vr-mode')){const pr=lc.pitchObject.rotation;pr.x=Math.max(-1.2,Math.min(1.2,pr.x-ly*1.3*dt))}
+  }
+});
+</script>
+</head>
+<body>
+<a-scene renderer="antialias:true" background="color:#15110e" loading-screen="enabled:false">
+  <a-entity id="rig" loco position="0 0 1.6">
+    <a-entity id="cam" camera look-controls="touchEnabled:false" position="0 1.6 0"></a-entity>
+    <a-entity id="lh" oculus-touch-controls="hand:left"></a-entity>
+    <a-entity id="rh" oculus-touch-controls="hand:right"></a-entity>
+  </a-entity>
+</a-scene>
+<div id="hint">Left stick: walk · Right stick: look · WASD / arrows / drag also work · Tap the VR icon for a headset</div>
+<div class="pad" id="padL"><b>MOVE</b><i></i></div>
+<div class="pad" id="padR"><b>LOOK</b><i></i></div>
+<script>
+const S=document.querySelector('a-scene'),P=a=>a.join(' ');
+function E(tag,at,par){const e=document.createElement(tag);for(const k in at)e.setAttribute(k,at[k]);(par||S).appendChild(e);return e}
+function G(par,pos,rot){return E('a-entity',{position:P(pos),rotation:P(rot||[0,0,0])},par)}
+function tx(a,col,t){if(t)a.ptex=`type:${t[0]};color:${col};rx:${t[1]||1};ry:${t[2]||1};bump:${t[3]||0}`}
+function B(par,pos,sz,col,t,rot){const a={position:P(pos),width:sz[0],height:sz[1],depth:sz[2],material:`color:${col};roughness:1`};if(rot)a.rotation=P(rot);tx(a,col,t);return E('a-box',a,par)}
+function PL(par,pos,rot,w,h,col,t){const a={position:P(pos),rotation:P(rot),width:w,height:h,material:`color:${col};roughness:1;side:double`};tx(a,col,t);return E('a-plane',a,par)}
+function CY(par,pos,r,h,col,rot,m){return E('a-cylinder',{position:P(pos),radius:r,height:h,rotation:P(rot||[0,0,0]),material:`color:${col};roughness:.6${m||''}`},par)}
+function SP(par,pos,r,col,m){return E('a-sphere',{position:P(pos),radius:r,material:`color:${col};roughness:.7${m||''}`},par)}
 
-      #dpad {
-        position: fixed;
-        left: 24px;
-        bottom: 24px;
-        z-index: 9999;
-        display: grid;
-        grid-template-columns: 64px 64px 64px;
-        grid-template-rows: 64px 64px 64px;
-        gap: 8px;
-      }
+const WC='#f2e4c2',WH='#fbfaf5',OAK='#b98a4a';
+/* floors & ceilings */
+PL(S,[0,0,-2.2],[-90,0,0],3.4,4.4,'#b9ad9d',['carpet',7,9,1.2]);
+PL(S,[0,0,-4.75],[-90,0,0],2.2,.7,'#b9ad9d',['carpet',4.5,1.4,1.2]);
+PL(S,[0,0,1.25],[-90,0,0],3.4,2.5,'#d8d8d4',['tile',2.8,2.1,.4]);
+PL(S,[0,2.5,-2.2],[90,0,0],3.4,4.4,'#f6f2e8',['wall',2,2]);
+PL(S,[0,2.5,-4.75],[90,0,0],2.2,.7,'#f6f2e8',['wall',1,1]);
+PL(S,[0,2.5,1.25],[90,0,0],3.4,2.5,'#3a312d');
+/* walls with coving + skirting */
+function wall(cx,cz,len,rot,col){
+  const g=G(S,[cx,0,cz],[0,rot,0]);
+  PL(g,[0,1.25,0],[0,0,0],len,2.5,col,['wall',len/1.5,1.6]);
+  B(g,[0,2.44,.05],[len,.12,.1],WH);B(g,[0,.07,.015],[len,.14,.03],WH);
+}
+wall(-1.7,-2.2,4.4,90,WC);wall(1.7,-2.2,4.4,-90,WC);wall(-1.4,-4.4,.6,0,WC);wall(1.4,-4.4,.6,0,WC);
+wall(-1.7,1.25,2.5,90,'#e6e2da');wall(1.7,1.25,2.5,-90,'#e6e2da');wall(0,2.5,3.4,180,'#e6e2da');
+PL(S,[-1.45,1.25,0],[0,0,0],.5,2.5,WC);PL(S,[1.45,1.25,0],[0,0,0],.5,2.5,WC);PL(S,[0,2.3,0],[0,0,0],2.4,.4,'#2b2523');
+B(S,[-1.2,1.05,0],[.05,2.1,.12],WH);B(S,[1.2,1.05,0],[.05,2.1,.12],WH);B(S,[0,2.1,0],[2.45,.05,.12],WH);
+B(S,[-1.62,1.03,.55],[.04,2.05,.9],'#efece4');
+/* bay window */
+function panel(pos,rot,len){
+  const g=G(S,pos,[0,rot,0]);
+  PL(g,[0,1.25,0],[0,0,0],len,2.5,WC,['wall',1,1.5]);
+  PL(g,[0,1.5,.02],[0,0,0],len-.14,1.3,'#dfe3e7',['slats',1,1,.6]);
+  B(g,[0,.82,.09],[len,.04,.2],WH);B(g,[0,2.17,.03],[len-.08,.05,.05],WH);B(g,[0,.85,.03],[len-.08,.05,.05],WH);
+  B(g,[-len/2+.02,1.5,.03],[.05,1.35,.05],WH);B(g,[len/2-.02,1.5,.03],[.05,1.35,.05],WH);
+}
+panel([0,0,-5.1],0,1.4);panel([-.9,0,-4.75],60.3,.81);panel([.9,0,-4.75],-60.3,.81);
+/* sofas */
+function sofa(x,z,rot,len,cush){
+  const g=G(S,[x,0,z],[0,rot,0]),F='#b7a98d',f=(p,s,c)=>B(g,p,s,c||F,['fabric',2,2,.8]);
+  for(const sx of[-1,1])for(const sz of[-1,1])B(g,[sx*(len/2-.1),.035,sz*.4],[.08,.07,.08],'#3a2c22');
+  f([0,.2,0],[len,.26,.95]);f([0,.62,-.365],[len,.58,.22]);
+  for(const sx of[-1,1])f([sx*(len/2-.12),.52,0],[.24,.6,.95]);
+  const n=len>1.9?3:2,w=(len-.48)/n;
+  for(let i=0;i<n;i++)f([-(len-.48)/2+w*(i+.5),.42,.09],[w-.01,.18,.75],'#bcae92');
+  cush.forEach(c=>B(g,[c[0],.7,-.12],[.4,.4,.12],c[1],['velvet',1,1,.4],[-14,c[2]||0,(c[0]*7)%6-3]));
+}
+sofa(0,-3.93,0,1.7,[[-.5,'#c9c4bd'],[-.25,'#d2cdc6'],[0,'#c8651b'],[.25,'#c9c4bd'],[.5,'#d2cdc6']]);
+sofa(-1.22,-1.7,90,2.2,[[-.88,'#eee6d8'],[-.62,'#b39a86'],[-.34,'#8a7868'],[-.05,'#c8651b']]);
+/* TV unit + TV */
+const U=G(S,[1.475,0,-2.3],[0,-90,0]);
+B(U,[0,.5,0],[1.5,.05,.45],OAK,['wood',2,1,.5]);B(U,[0,.26,-.01],[1.46,.43,.4],'#a8793e',['wood',2,1,.5]);
+B(U,[-.5,.26,.205],[.46,.38,.02],OAK,['wood',1,1,.5]);B(U,[.5,.26,.205],[.46,.38,.02],OAK,['wood',1,1,.5]);
+B(U,[0,.26,.2],[.42,.36,.01],'#1b1612');B(U,[0,.18,.15],[.3,.06,.25],'#222');B(U,[0,.34,.15],[.3,.06,.25],'#2b2b2b');
+B(U,[-.28,.3,.22],[.03,.03,.03],'#2a2018');B(U,[.28,.3,.22],[.03,.03,.03],'#2a2018');
+B(U,[0,.535,0],[.4,.02,.25],'#111');B(U,[0,.6,0],[.06,.12,.05],'#111');B(U,[0,.95,0],[1,.6,.06],'#0d0d0f');
+E('a-plane',{position:'0 .95 .034',width:.94,height:.54,material:'shader:flat;color:#ffffff',ptex:'type:screen;color:#ffffff'},U);
+E('a-entity',{light:'type:point;color:#6fa0ff;intensity:.35;distance:3',position:'1.2 .95 -2.3'});
+/* side tables & decor */
+function sideTable(x,z,rot){
+  const g=G(S,[x,0,z],[0,rot,0]);
+  B(g,[0,.5,0],[.42,.04,.42],OAK,['wood',1,1,.5]);B(g,[0,.27,0],[.38,.4,.38],'#a8793e',['wood',1,1,.5]);
+  B(g,[0,.34,.195],[.3,.14,.01],OAK,['wood',1,1,.5]);B(g,[0,.34,.2],[.04,.02,.02],'#2a2018');
+  B(g,[0,.03,0],[.4,.06,.4],'#7a5428');
+}
+sideTable(1.49,-3.5,-90);sideTable(-1.49,-3.4,90);
+function vase(x,y,z,col,bush){
+  CY(S,[x,y+.08,z],.045,.16,col,0,';metalness:.2');CY(S,[x,y+.18,z],.022,.06,col);
+  if(bush){[[0,.38,0,.13],[.07,.33,.03,.09],[-.06,.34,-.04,.09]].forEach(b=>SP(S,[x+b[0],y+b[1],z+b[2]],b[3],'#c7a982'))}
+  else for(let i=0;i<5;i++){const a=i*1.26;E('a-cylinder',{position:P([x+Math.cos(a)*.03,y+.42,z+Math.sin(a)*.03]),radius:.004,height:.46,rotation:P([Math.sin(a)*10,0,Math.cos(a)*10]),material:'color:#c9a66a'},S);SP(S,[x+Math.cos(a)*.06,y+.64,z+Math.sin(a)*.06],.02,'#b9935a')}
+}
+vase(-1.49,.52,-3.4,'#3b2a1e',true);
+vase(0,.84,-5.0,'#2a1d16',false);
+CY(S,[1.45,.56,-3.4],.03,.07,'#8a1c1c');
+B(S,[1.5,.6,-3.6],[.05,.1,.12],'#6b4128');B(S,[1.5,.68,-3.65],[.03,.1,.03],'#6b4128');
+SP(S,[1.4,.6,-1.7],.06,'#dff0ff',';opacity:.45;transparent:true');
+/* chandelier */
+const ch=G(S,[0,0,-2.3]);
+CY(ch,[0,2.42,0],.025,.16,'#d8d8dc',0,';metalness:.3');SP(ch,[0,2.3,0],.06,'#d8d8dc',';metalness:.3');
+for(let i=0;i<5;i++){
+  const a=i*72,r=a*Math.PI/180,x=Math.cos(r)*.18,z=Math.sin(r)*.18;
+  B(ch,[x/2,2.28,z/2],[.18,.015,.015],'#d8d8dc',null,[0,-a,0]);
+  E('a-box',{position:P([x,2.24,z]),width:.1,height:.1,depth:.1,material:'color:#ffffff;emissive:#fff4dc;emissiveIntensity:.9;opacity:.8;transparent:true'},ch);
+}
+/* slippers */
+[[-.22,1.9,-8],[.12,1.95,6]].forEach(s=>E('a-sphere',{position:P([s[0],.04,s[1]]),radius:.1,scale:'1 .45 2.2',rotation:P([0,s[2],0]),material:'color:#161616;roughness:.8'}));
+/* lights */
+E('a-entity',{light:'type:ambient;color:#fff0dc;intensity:.9'});
+E('a-entity',{light:'type:hemisphere;color:#fff2dc;groundColor:#b8a58a;intensity:.5'});
+E('a-entity',{light:'type:point;color:#fff0d8;intensity:.6;distance:10;decay:1',position:'0 2.2 -2.3'});
+E('a-entity',{light:'type:point;color:#e8f0ff;intensity:.3;distance:4',position:'0 1.6 -4.2'});
 
-      .pad-btn {
-        background: rgba(20, 20, 30, 0.68);
-        color: #ffffff;
-        border: 2px solid rgba(255, 255, 255, 0.35);
-        border-radius: 14px;
-        font-family: sans-serif;
-        font-size: 13px;
-        font-weight: bold;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        touch-action: none;
-      }
-
-      .pad-btn:active,
-      .pad-btn.active {
-        background: rgba(255, 255, 255, 0.35);
-        transform: scale(0.96);
-      }
-
-      #btn-up    { grid-column: 2; grid-row: 1; }
-      #btn-left  { grid-column: 1; grid-row: 2; }
-      #btn-right { grid-column: 3; grid-row: 2; }
-      #btn-down  { grid-column: 2; grid-row: 3; }
-    </style>
-  </head>
-  <body>
-    <!-- Virtual Gamepad -->
-    <div id="dpad" aria-label="Virtual Gamepad">
-      <button id="btn-up" class="pad-btn" type="button">UP</button>
-      <button id="btn-left" class="pad-btn" type="button">LEFT</button>
-      <button id="btn-right" class="pad-btn" type="button">RIGHT</button>
-      <button id="btn-down" class="pad-btn" type="button">DOWN</button>
-    </div>
-
-    <a-scene vr-mode-ui="enabled: true" gamepad-mover="rigId: #rig; speed: 4.5;">
-      
-      <!-- Preload Textures -->
-      <a-assets>
-        <img id="floor-tex" src="https://cdn.aframe.io/a-painter/images/floor.jpg" crossorigin="anonymous">
-        <img id="wall-tex" src="https://cdn.aframe.io/360-image-gallery-boilerplate/img/cubes.jpg" crossorigin="anonymous">
-      </a-assets>
-
-      <!-- Outdoor Sky Visible Through Window -->
-      <a-sky color="#87CEEB"></a-sky>
-      <a-entity light="type: ambient; intensity: 0.8"></a-entity>
-      <a-entity light="type: directional; intensity: 0.6" position="2 6 4"></a-entity>
-
-      <!-- Room: 8m wide, 4m high, 8m deep -->
-      <a-entity id="room">
-        <!-- Floor: Wood/Tile texture with 4x4 tiling and warm tint -->
-        <a-plane position="0 0 0" rotation="-90 0 0" width="8" height="8" 
-                 material="src: #floor-tex; repeat: 4 4; color: #D97706"></a-plane>
-
-        <!-- Ceiling: Textured pattern with purple tint -->
-        <a-plane position="0 4 0" rotation="90 0 0" width="8" height="8" 
-                 material="src: #wall-tex; repeat: 4 4; color: #A78BFA"></a-plane>
-
-        <!-- Back Wall: Red tint with texture -->
-        <a-plane position="0 2 4" rotation="0 180 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #EF4444"></a-plane>
-
-        <!-- Left Wall: Green tint with texture -->
-        <a-plane position="-4 2 0" rotation="0 90 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #10B981"></a-plane>
-
-        <!-- Right Wall: Blue tint with texture -->
-        <a-plane position="4 2 0" rotation="0 -90 0" width="8" height="4" 
-                 material="src: #wall-tex; repeat: 4 2; color: #3B82F6"></a-plane>
-
-        <!-- Front Wall with Window Cutout: Teal tint with texture -->
-        <a-plane position="0 0.6 -4" rotation="0 0 0" width="8" height="1.2" 
-                 material="src: #wall-tex; repeat: 4 0.6; color: #14B8A6"></a-plane>
-        <a-plane position="0 3.4 -4" rotation="0 0 0" width="8" height="1.2" 
-                 material="src: #wall-tex; repeat: 4 0.6; color: #14B8A6"></a-plane>
-        <a-plane position="-2.6 2 -4" rotation="0 0 0" width="2.8" height="1.6" 
-                 material="src: #wall-tex; repeat: 1.4 0.8; color: #14B8A6"></a-plane>
-        <a-plane position="2.6 2 -4" rotation="0 0 0" width="2.8" height="1.6" 
-                 material="src: #wall-tex; repeat: 1.4 0.8; color: #14B8A6"></a-plane>
-
-        <!-- Window Frame -->
-        <a-box position="0 2.83 -3.98" width="2.52" height="0.08" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="0 1.17 -3.98" width="2.52" height="0.08" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="-1.22 2 -3.98" width="0.08" height="1.6" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="1.22 2 -3.98" width="0.08" height="1.6" depth="0.08" color="#FFFFFF"></a-box>
-        <a-box position="0 2 -3.98" width="0.05" height="1.58" depth="0.04" color="#FFFFFF"></a-box>
-      </a-entity>
-
-      <!-- Camera Rig with Gamepad Movement + Gyroscope -->
-      <a-entity id="rig" position="0 0 1.5">
-        <a-camera look-controls="enabled: true" wasd-controls="enabled: false" position="0 1.6 0"></a-camera>
-      </a-entity>
-    </a-scene>
-
-    <script>
-      const moveState = { forward: false, backward: false, left: false, right: false };
-
-      function bindPadButton(id, dir) {
-        const el = document.getElementById(id);
-        const setActive = (active) => {
-          moveState[dir] = active;
-          el.classList.toggle('active', active);
-        };
-
-        el.addEventListener('pointerdown', (e) => {
-          e.preventDefault();
-          el.setPointerCapture(e.pointerId);
-          setActive(true);
-        });
-
-        const release = (e) => {
-          e.preventDefault();
-          setActive(false);
-        };
-
-        el.addEventListener('pointerup', release);
-        el.addEventListener('pointercancel', release);
-        el.addEventListener('lostpointercapture', () => setActive(false));
-      }
-
-      bindPadButton('btn-up', 'forward');
-      bindPadButton('btn-down', 'backward');
-      bindPadButton('btn-left', 'left');
-      bindPadButton('btn-right', 'right');
-
-      AFRAME.registerComponent('gamepad-mover', {
-        schema: {
-          rigId: { type: 'string', default: '#rig' },
-          speed: { type: 'number', default: 4.5 },
-          roomLimit: { type: 'number', default: 3.4 }
-        },
-        init: function () {
-          this.rigEl = document.querySelector(this.data.rigId);
-          this.forwardVec = new THREE.Vector3();
-          this.rightVec = new THREE.Vector3();
-          this.moveVec = new THREE.Vector3();
-        },
-        tick: function (time, timeDelta) {
-          if (!this.rigEl) return;
-          const inputForward = (moveState.forward ? 1 : 0) - (moveState.backward ? 1 : 0);
-          const inputRight = (moveState.right ? 1 : 0) - (moveState.left ? 1 : 0);
-          if (inputForward === 0 && inputRight === 0) return;
-
-          const dt = Math.min(timeDelta / 1000, 0.05);
-          const camObj = this.el.camera;
-          if (!camObj) return;
-
-          camObj.getWorldDirection(this.forwardVec);
-          this.forwardVec.y = 0;
-          if (this.forwardVec.lengthSq() > 0.0001) this.forwardVec.normalize();
-
-          this.rightVec.crossVectors(this.forwardVec, this.rigEl.object3D.up).normalize();
-
-          this.moveVec
-            .set(0, 0, 0)
-            .addScaledVector(this.forwardVec, inputForward)
-            .addScaledVector(this.rightVec, inputRight);
-
-          if (this.moveVec.lengthSq() > 0.0001) {
-            this.moveVec.normalize().multiplyScalar(this.data.speed * dt);
-            const pos = this.rigEl.object3D.position;
-            pos.x = THREE.MathUtils.clamp(pos.x + this.moveVec.x, -this.data.roomLimit, this.data.roomLimit);
-            pos.z = THREE.MathUtils.clamp(pos.z + this.moveVec.z, -this.data.roomLimit, this.data.roomLimit);
-          }
-        }
-      });
-    </script>
-  </body>
-</html>
+/* virtual gamepad + VR thumbsticks */
+function pad(id,cb){
+  const el=document.getElementById(id),k=el.querySelector('i');let pid=null;
+  const mv=e=>{const r=el.getBoundingClientRect(),R=r.width/2;let dx=(e.clientX-r.left-R)/R,dy=(e.clientY-r.top-R)/R;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}k.style.transform=`translate(${dx*39}px,${dy*39}px)`;cb(dx,dy)};
+  el.addEventListener('pointerdown',e=>{pid=e.pointerId;el.setPointerCapture(pid);mv(e);e.preventDefault()});
+  el.addEventListener('pointermove',e=>{if(e.pointerId===pid)mv(e)});
+  const end=e=>{if(e.pointerId!==pid)return;pid=null;k.style.transform='';cb(0,0)};
+  el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);
+}
+pad('padL',(x,y)=>{IN.sx=x;IN.sy=y});pad('padR',(x,y)=>{IN.lx=x;IN.ly=y});
+const dzv=v=>Math.abs(v)<.2?0:v;
+document.getElementById('lh').addEventListener('thumbstickmoved',e=>{IN.vx=dzv(e.detail.x);IN.vy=dzv(e.detail.y)});
+document.getElementById('rh').addEventListener('thumbstickmoved',e=>{IN.wx=dzv(e.detail.x)});
+setTimeout(()=>document.getElementById('hint').style.opacity=0,9000);
+</script>
+</body></html>
